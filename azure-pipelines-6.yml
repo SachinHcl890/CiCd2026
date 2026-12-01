@@ -1,0 +1,81 @@
+trigger:
+- main
+
+pool:
+  name: Default
+  demands:
+  - Agent.Name -equals RISHABHBOOK
+
+stages:
+
+# =========================
+# STAGE 1: BUILD
+# =========================
+- stage: Build
+  displayName: Build .NET 10 WebAPI
+
+  jobs:
+  - job: BuildJob
+    displayName: Build EmployeeAPI
+
+    steps:
+
+    - task: UseDotNet@2
+      displayName: Install .NET 10 SDK
+      inputs:
+        packageType: 'sdk'
+        version: '10.x'
+
+    - task: DotNetCoreCLI@2
+      displayName: Restore Packages
+      inputs:
+        command: 'restore'
+        projects: '**/*.csproj'
+
+    - task: DotNetCoreCLI@2
+      displayName: Build Project
+      inputs:
+        command: 'build'
+        projects: '**/*.csproj'
+        arguments: '--configuration Release'
+
+    - task: DotNetCoreCLI@2
+      displayName: Publish Project
+      inputs:
+        command: 'publish'
+        publishWebProjects: true
+        arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)'
+        zipAfterPublish: true
+
+    - task: PublishPipelineArtifact@1
+      displayName: Publish Artifact
+      inputs:
+        targetPath: '$(Build.ArtifactStagingDirectory)'
+        artifact: 'drop'
+
+# =========================
+# STAGE 2: DEPLOY
+# =========================
+- stage: Deploy
+  displayName: Deploy to Azure App Service
+  dependsOn: Build
+
+  jobs:
+  - job: DeployJob
+    displayName: Deploy EmployeeAPI
+
+    steps:
+
+    - task: DownloadPipelineArtifact@2
+      displayName: Download Artifact
+      inputs:
+        artifact: 'drop'
+        path: '$(Pipeline.Workspace)/drop'
+
+    - task: AzureWebApp@1
+      displayName: Deploy EmployeeAPI to Azure
+      inputs:
+        azureSubscription: 'RishabhCiCdConnection'
+        appType: 'webApp'
+        appName: 'CiCd2026App'
+        package: '$(Pipeline.Workspace)/drop/**/*.zip'
